@@ -1,0 +1,90 @@
+{
+  "source_archive": "StockWise_Semester_A_Full_Package.zip",
+  "note": "These are SHA-256 hashes of the original implementation files before English localization. Repository files may now differ. Forecasting models were not retrained during initialization.",
+  "original_files": [
+    {
+      "path": "database/schema_sqlserver.sql",
+      "sha256": "6214b5d466be6526c31be0778e1111a8b6051a0bb0938b9100069e4d690fde7f"
+    },
+    {
+      "path": "load_sqlserver.py",
+      "sha256": "2e32dad67668b193484da717df4162eb2a93999c54a7bb96e7b45023728f368b"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "fd3b57b1c3913e8b8edc93d7615343bf0c842d3cfc799d9723f5b0870f514520"
+    },
+    {
+      "path": "requirements_demo.txt",
+      "sha256": "507e5cb774b0f36c4ac9ea3494553824e86ea1c747825a8272afe5f6323ee5e3"
+    },
+    {
+      "path": "requirements_optional.txt",
+      "sha256": "9233c35ea2fe545b62cb2e8baba70d142a613dd27251248160d1a8609da13bfd"
+    },
+    {
+      "path": "run_dashboard.py",
+      "sha256": "95467824153a257e47540bbd7d0e6986140f12a3937b96c0330a48444c4f3bc4"
+    },
+    {
+      "path": "run_pipeline.py",
+      "sha256": "d36ac8c36f5bac984b997b0709be7591ef4ad5509ae8fe078c884d5cda229ee9"
+    },
+    {
+      "path": "src/stockwise/__init__.py",
+      "sha256": "99374417c34645fee7467238c221dce8e4632855c810c10246f95442b707d97b"
+    },
+    {
+      "path": "src/stockwise/charts.py",
+      "sha256": "f8102ae1c4b165a9636129e8d5376149a88f1badecde8b6097ae5cb63ed7bff9"
+    },
+    {
+      "path": "src/stockwise/data.py",
+      "sha256": "0b7b17e4a9a6258ca7e210e92ff46fa34460cd202a770c79dfa59729456f7254"
+    },
+    {
+      "path": "src/stockwise/database.py",
+      "sha256": "14e1354201d87144bd806eff97aa21455337682fd323f34a763bb5b383340aa9"
+    },
+    {
+      "path": "src/stockwise/eda.py",
+      "sha256": "df5448906d838d438498808125422b5eb9cae438d53e5380ef81c9dd69649517"
+    },
+    {
+      "path": "src/stockwise/features.py",
+      "sha256": "b5d5358943a27131c37c3b70c74c5169be4fe02cb67e28a446a20c01878f5863"
+    },
+    {
+      "path": "src/stockwise/forecast.py",
+      "sha256": "436751d48f5d2dd2104529343a4893cae9dd25c6a8a7cb4d1b7e716d4cb3a184"
+    },
+    {
+      "path": "src/stockwise/inventory.py",
+      "sha256": "02705ab0186322556c88f5e16a1d554b12d214c4f73becfac353383cecf507c9"
+    },
+    {
+      "path": "src/stockwise/quality.py",
+      "sha256": "50c8f748d2f237e3c37fce2fae33e3989edb1fe69f18008629259fc3aa6ff86a"
+    },
+    {
+      "path": "src/stockwise/webdata.py",
+      "sha256": "aa2959a56f20b37048e2b4542bafbbd348ac082c8ecc393b2f10985556299f51"
+    },
+    {
+      "path": "start_dashboard.bat",
+      "sha256": "b0a433cf21339d8ed0e82a15001e56f8809d29549660cfd94dfd496ac6c52f22"
+    },
+    {
+      "path": "tests/test_project.py",
+      "sha256": "934edd452dce59d0c3dd48faa43dc8105bf2a23647eb9e61d661b01e39a0a7c7"
+    },
+    {
+      "path": "tools/browser_checks.py",
+      "sha256": "d88b27dcb6c15676655aaa78f3471da82a2dcee49b0773b32848f2c4bb18c567"
+    },
+    {
+      "path": "web/index.html",
+      "sha256": "ee5295e3801ad15d58a39cca68e2a686e3cec99db4fcb2ff9469b868af46beb5"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# Python and environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Credentials and local connection configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Source datasets are shared separately
+data/raw/*
+!data/raw/README.md
+data/processed/
+
+# Generated artifacts and local databases
+models/
+outputs/
+reports/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+*.log
+
+# Academic documents and personal identifiers are kept separately
+*.docx
+*.pdf
+*.pptx
+*.zip
+
+# Local editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
