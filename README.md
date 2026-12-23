@@ -20,6 +20,7 @@ StockWise/
 ├── database/           # SQL Server schema; local databases are not committed
 ├── data/raw/           # Local source data; see the preparation instructions
 ├── docs/               # Implementation and collaboration documentation
+├── prepare_demo.py     # Safely install data and outputs from the shared local ZIP
 ├── run_pipeline.py
 ├── run_dashboard.py
 ├── load_sqlserver.py
@@ -49,7 +50,7 @@ The original experiment was executed with Python 3.13.5 on Linux. Compatibility 
 
 ## Prepare the data
 
-Use the dataset supplied by the academic supervisor. Place one copy of its source files directly in `data/raw/`, preserving the original filenames and contents. See [data preparation](data/raw/README.md).
+Use the dataset supplied by the academic supervisor. Place one copy of its source files directly in `data/raw/`, preserving the original filenames and contents. See [data preparation](data/raw/README.md). For the existing demonstration package, use the automatic setup below instead of copying files manually.
 
 The training data end on **2026-08-31**. The closed holdout covers **2026-09-01 to 2026-10-31**, with **14,640** product-store-date keys. Holdout truth labels are not available and must not be fabricated.
 
@@ -73,14 +74,18 @@ python run_pipeline.py --rebuild-db
 
 The full test suite requires the source dataset and generated outputs. A clean clone without those local files is not sufficient to run all tests.
 
-## Use existing demonstration outputs
+## Use existing demonstration outputs — automatic setup
 
-The separately shared `StockWise_Semester_A_Full_Package.zip` contains previously generated outputs. Copy its `data/raw/`, `outputs/`, `reports/`, and `database/stockwise.db` into matching local paths, without committing them.
+Download the separately shared `StockWise_Semester_A_Full_Package.zip` from the project conversation. Leave it in Downloads; no extraction or manual copying is needed. With the virtual environment created, run from the repository root:
 
 ```powershell
-python -m pip install -r requirements_demo.txt
-python run_dashboard.py
+.\.venv\Scripts\python.exe -m pip install -r requirements_demo.txt
+.\.venv\Scripts\python.exe prepare_demo.py --start
 ```
+
+The script verifies the ZIP, finds it automatically or opens a file picker, and installs only `data/raw/`, `outputs/`, `reports/`, and `database/stockwise.db`. It does not replace repository code or academic documents, train models, or upload data. Identical files are kept; different existing files cause a safe stop before copying. Stop any running dashboard before setup.
+
+The ZIP must already be available locally; it is not downloaded from GitHub by the script. For a custom package location or troubleshooting, see [automatic demo setup](docs/DEMO_SETUP.md). Once installed, start future sessions with `python run_dashboard.py` in the project's virtual environment.
 
 Previously generated artifacts may contain Hebrew text. Regenerate the pipeline outputs to obtain the English messages used by this repository. The Hebrew academic submission is not replaced by the repository documentation.
 
