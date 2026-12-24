@@ -1,0 +1,7 @@
+/* Account controls extend the existing workspace styles. */
+#account-name{display:block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#profile-name,#profile-email{overflow-wrap:anywhere}
+#account-error:empty{display:none}
+#account-error{color:#a84c1d;font-size:13px}
+.topbar .search-field{min-width:0;flex:1}
+@media(max-width:700px){#account-name{max-width:75px}.account-controls{gap:5px}#logout{font-size:11px;padding:8px}}

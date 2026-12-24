@@ -2,19 +2,19 @@
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="StockWise — local inventory planning and forecasting academic prototype.">
-<title>StockWise · Sky & Cloud</title>
+<meta name="description" content="StockWise — registered access to local inventory planning and forecasting.">
+<title>StockWise · Sky &amp; Cloud</title>
 <link rel="icon" href="/assets/cloud.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
-<!-- Inter is the Figma typeface. A local install works offline; otherwise the optional Google stylesheet supplies it. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
 <script defer src="/app.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#view">Skip to content</a>
 <div id="app" class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
-<a class="brand" href="#home" aria-label="StockWise home"><img src="/assets/cloud.svg" width="32" height="32" alt=""><span>StockWise</span></a>
+<a class="brand" href="#overview" aria-label="StockWise overview"><img src="/assets/cloud.svg" width="32" height="32" alt=""><span>StockWise</span></a>
 <p class="eyebrow">Workspace</p>
 <nav id="navigation" aria-label="Main navigation">
 <a href="#overview" data-page="overview"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Overview</a>
@@ -23,21 +23,21 @@
 <a href="#purchase" data-page="purchase"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Purchase plan</a>
 <a href="#performance" data-page="performance"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Reports</a>
 <a href="#branches" data-page="branches"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Branches</a>
-<a href="#settings" data-page="settings"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Settings</a>
+<a href="#settings" data-page="settings"><img src="/assets/menu-marker.svg" width="8" height="8" alt="">Account &amp; settings</a>
 </nav>
-<a class="profile-card" href="#settings"><strong>Manager workspace</strong><span>Local academic prototype</span><small>No production authentication</small></a>
+<a class="profile-card" href="#settings"><strong id="profile-name">Your account</strong><span id="profile-email">Checking session…</span><small>Shared project workspace</small></a>
 </aside>
 <main class="workspace" id="workspace">
 <header class="topbar">
 <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">Menu</button>
 <form id="global-search-form" class="search-field" role="search"><label class="sr-only" for="global-search">Search products or branches</label><input id="global-search" type="search" placeholder="Search products, branches or reports..." autocomplete="off"><button class="sr-only" type="submit">Search</button></form>
-<div class="account-controls"><button class="pill plain" id="notifications" type="button">Notifications <span id="alert-count"></span></button><a class="pill" href="#settings">Manager <span aria-hidden="true">▾</span></a></div>
+<div class="account-controls"><button class="pill plain" id="notifications" type="button">Notifications <span id="alert-count"></span></button><a class="pill" href="#settings"><span id="account-name">Account</span></a><button class="pill" id="logout" type="button">Sign out</button></div>
 </header>
-<div id="view" tabindex="-1" aria-live="polite" aria-busy="true"><div class="state-card" role="status"><h1>Loading workspace</h1><p>Reading the local demonstration outputs…</p><div class="skeleton"></div><div class="skeleton short"></div></div></div>
-<footer class="workspace-footer" id="workspace-footer">Academic prototype · Synthetic data · No supplier orders are sent.</footer>
+<p id="account-error" role="alert"></p>
+<div id="view" tabindex="-1" aria-live="polite" aria-busy="true"><div class="state-card" role="status"><h1>Loading workspace</h1><p>Verifying your account and reading the project outputs…</p><div class="skeleton"></div><div class="skeleton short"></div></div></div>
+<footer class="workspace-footer" id="workspace-footer">Academic project · Supplied synthetic data · No supplier orders are sent.</footer>
 </main>
 </div>
-<div id="public-view" hidden></div>
 <dialog id="details-dialog" aria-labelledby="details-title"><div class="dialog-top"><h2 id="details-title">Purchase recommendation</h2><button type="button" id="close-dialog" class="secondary" aria-label="Close recommendation details">Close</button></div><div id="details-content"></div></dialog>
-<noscript><p class="state-card">Enable JavaScript to use the local dashboard. Data are not sent to suppliers.</p></noscript>
+<noscript><p class="state-card">Enable JavaScript to use the dashboard. All data endpoints still require a valid server session.</p></noscript>
 </body></html>

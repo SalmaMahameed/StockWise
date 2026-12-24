@@ -1,4 +1,4 @@
-/* Read-only StockWise presentation. Forecasts and recommendations come from saved outputs. */
+/* Authenticated presentation. Saved project outputs remain the only data source. */
 'use strict';
 const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,18 +10,35 @@ const unique = (rows, key) => new Set(rows.map(row => row[key])).size;
 const MODELS = {seasonal_naive:'Seasonal naive', weekday_mean4:'Four-week weekday mean', lightgbm:'LightGBM', xgboost:'XGBoost'};
 const LABELS = {healthy:'Within plan', low:'Low stock', excess:'Above target', blocked:'Data review'};
 const COLORS = {healthy:'#387ac8',low:'#a84c1d',excess:'#19785f',blocked:'#6253a8'};
-const TITLES = {overview:'Overview',inventory:'Inventory management',forecast:'Forecasting analytics',purchase:'Purchase plan',performance:'Reports & data quality',branches:'Branches',settings:'Settings & prototype scope',home:'StockWise',signin:'Prototype access'};
+const TITLES = {overview:'Overview',inventory:'Inventory management',forecast:'Forecasting analytics',purchase:'Purchase plan',performance:'Reports & data quality',branches:'Branches',settings:'Account & workspace'};
 const PAGE_SIZE = 5;
-const state = {meta:null, rows:[], performance:null, loading:true, error:'', route:'overview',
+const state = {user:null,meta:null, rows:[], performance:null, loading:true, error:'', route:'overview',
   store:'', product:'', category:'', status:'', query:'', page:1, onlyOrders:false, fold:3,
   from:'2026-06-01', to:'2026-10-31', renderId:0, forecasts:new Map(), density:'comfortable'};
 try { state.density = localStorage.getItem('stockwise-density') || 'comfortable'; } catch (_) { /* Storage is optional. */ }
-
-async function api(path) {
-  const response = await fetch(path, {headers:{Accept:'application/json'}});
+function requireLogin() {
+  state.rows=[];state.meta=null;state.performance=null;state.forecasts.clear();state.user=null;
+  document.body.replaceChildren();location.replace('/login');
+}
+async function api(path, options={}) {
+  const response = await fetch(path, {credentials:'same-origin',cache:'no-store',...options,headers:{Accept:'application/json',...(options.headers||{})}});
+  if(response.status===401){requireLogin();throw new Error('Sign in to continue.');}
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
   return payload;
+}
+async function verifySession() {
+  const {user}=await api('/api/auth/session');state.user=user;
+  $('#account-name').textContent=user.name;$('#profile-name').textContent=user.name;
+  $('#profile-email').textContent=user.email;
+}
+async function logout() {
+  const button=$('#logout');button.disabled=true;
+  try{
+    const {csrf_token}=await api('/api/auth/csrf');
+    await api('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf_token},body:'{}'});
+    requireLogin();
+  }catch(error){button.disabled=false;$('#account-error').textContent=error.message;}
 }
 function modelName(key) { return MODELS[key] || key || 'Unavailable'; }
 function pairKey(row) { return `${row.store_id}|${row.product_id}`; }
@@ -82,7 +99,6 @@ function productCell(row) {
 }
 function forecastLoading() { return '<div class="chart" id="active-chart" role="status" aria-label="Loading forecast"><div class="skeleton"></div><p class="chart-caption">Reading the saved sales history and forecast…</p></div>'; }
 function chartLegend(){return '<div class="chart-legend"><span class="history-key">━ Historical sales</span><span class="forecast-key">┄ Forecast sales</span></div>';}
-
 function overview() {
   const rows=filteredRows(), low=rows.filter(r=>statusOf(r)==='low'), above=rows.filter(r=>statusOf(r)==='excess'), blocked=rows.filter(isBlocked);
   const pair=selectedPair();
@@ -151,28 +167,15 @@ function branches() {
     <section class="panel table-panel"><h2>Branch summary</h2>${table(['Branch','Store ID','Products','On-hand units','Low-stock pairs','Data review'],grouped.map(r=>[`<button class="text-button" data-branch="${e(r.store_id)}" dir="auto">${e(r.city_he)}</button>`,e(r.store_id),number(unique(r.rows,'product_id')),number(sum(r.rows,'closing_stock_units')),number(r.rows.filter(x=>statusOf(x)==='low').length),number(r.rows.filter(isBlocked).length)]),'Branch inventory summary')}<p class="description">Choose a branch to open inventory filtered to that branch. Source names are preserved. Counts are computed from the saved recommendation snapshot.</p></section>`;
 }
 function settings() {
-  return heading('Settings & prototype scope','Read-only configuration and reproducibility details.','<a class="primary" href="#overview">Back to overview</a>')+
-    `<div class="metrics">${metric('Runtime','Local','Python + HTML / CSS / JS')}${metric('Database','SQLite','Local demonstration')}${metric('Forecast horizon','61 days','September–October 2026')}${metric('Access','Demo','No production authentication')}</div>
+  return heading('Account & workspace','Registered access to the existing shared project dataset.','<a class="primary" href="#overview">Back to overview</a>')+
+    `<div class="metrics">${metric('Runtime','Local','Python + HTML / CSS / JS')}${metric('Database','SQLite','Retail data unchanged')}${metric('Forecast horizon','61 days','September–October 2026')}${metric('Access','Signed in','Server-side account session')}</div>
+    <section class="panel"><h2>Your account</h2><p><strong>${e(state.user?.name)}</strong> · ${e(state.user?.email)}</p><p class="description">All accounts on this local installation access the same project dataset. Email ownership is not verified. Sessions expire after 30 minutes of inactivity or 8 hours in total.</p><button type="button" class="secondary" data-action="logout">Sign out</button></section>
     <section class="panel table-panel"><h2>Workspace configuration</h2>${table(['Setting','Value','Editable here','Notes'],[
-      ['Inventory snapshot',e(state.meta.as_of),'No','Saved outputs, not live stock'],['Decision date',e(state.meta.decision_date),'No','No orders are sent'],['Selected model',e(modelName(state.meta.model)),'No','Selection recorded in local reports'],['Data source','Supervisor-provided synthetic data','No','No real customer transactions'],['Network access','127.0.0.1 only','No','Do not expose this development server publicly']
+      ['Inventory snapshot',e(state.meta.as_of),'No','Saved outputs, not live stock'],['Decision date',e(state.meta.decision_date),'No','No orders are sent'],['Selected model',e(modelName(state.meta.model)),'No','Selection recorded in local reports'],['Data source','Supervisor-provided synthetic data','No','Original files and saved experiment outputs'],['Network access','127.0.0.1 only','No','Do not expose this development server publicly']
     ],'Read-only workspace configuration')}
     <div class="filterbar"><label for="density">Display density</label><select id="density">${options([['comfortable','Comfortable'],['compact','Compact']],state.density,null)}</select><button class="secondary" data-action="clear">Reset filters</button></div><p class="description">Display density is stored only in this browser. It does not change model parameters or data.</p></section>
-    <section class="panel"><h2>Before commercial use</h2><p class="description">Authentication, authorization, secure deployment and supplier integrations are not implemented. The sign-in screen is an explicitly labelled visual prototype and accepts no credentials.</p><div class="link-group"><a href="#home">Project home</a><a href="#signin">View prototype access screen</a><button class="text-button" data-action="retry">Reload local results</button></div></section>`;
+    <section class="panel"><h2>Deployment boundaries</h2><p class="description">Registration and password sign-in are implemented for this local project. Public deployment, HTTPS, email verification, password recovery, role separation and supplier integration require separate implementation. Account records stay in database/users.db and are not uploaded to GitHub.</p><button class="text-button" data-action="retry">Reload local results</button></section>`;
 }
-function brand() { return '<a class="brand" href="#home"><img src="/assets/cloud.svg" width="32" height="32" alt=""><span>StockWise</span></a>'; }
-function home() {
-  const ready=!!state.meta, low=state.rows.filter(r=>statusOf(r)==='low').length;
-  return `<main class="landing"><nav class="site-nav" aria-label="Website navigation">${brand()}<div class="site-links"><a class="active" href="#home">Home</a><a href="#home" data-scroll="features">Features</a><a href="#home" data-scroll="how-it-works">How it works</a><a href="#home" data-scroll="about">About</a></div><a class="primary" href="#signin">Sign in · demo</a></nav>
-    <section class="landing-hero"><div class="hero-copy"><span class="pill" style="background:var(--sky)">SMART INVENTORY MANAGEMENT</span><h1>Smarter inventory.<br>More accurate demand.</h1><p>Forecast sales, optimize stock and plan purchases with confidence — across every branch, in one workspace.</p><div class="hero-actions"><a class="primary" href="#signin">Explore StockWise</a><a class="pill" href="#home" data-scroll="how-it-works">See how it works</a></div><small>Built for inventory managers · Academic prototype</small></div>
-    <div class="panel preview-card"><div class="panel-heading">${brand()}<span class="pill">Local demo</span></div><h2>Your inventory at a glance</h2><div class="metrics">${metric('Products',ready?number(state.meta.products.length):'—','Synthetic catalog')}${metric('Branches',ready?number(state.meta.stores.length):'—','Retail network')}${metric('Stock alerts',ready?number(low):'—','Coverage below lead time')}</div>${ready?forecastLoading():`<p class="description">${e(state.error||'Loading the local results…')}</p>`}<small>Preview uses loaded outputs, not illustrative model scores.</small></div></section>
-    <h2 class="features-title" id="features">Everything you need to stay in stock</h2><section class="features"><article class="feature"><span class="number">01</span><h3>Demand forecasting</h3><p>Predict sales by product and branch.</p></article><article class="feature"><span class="number">02</span><h3>Inventory alerts</h3><p>Identify shortages and stock above target.</p></article><article class="feature"><span class="number">03</span><h3>Purchase planning</h3><p>Prioritize what to order and when.</p></article></section>
-    <section class="public-scope" id="how-it-works"><h2>From history to an informed decision</h2><p>Validate the data, compare forecasts chronologically and review the resulting stock recommendations. The local dashboard reads existing outputs, opening a screen never trains a model or sends an order.</p></section>
-    <footer class="public-footer" id="about">StockWise · Inventory & sales forecasting · Ruppin academic project 23. Synthetic data; no production authentication or supplier integration.</footer></main>`;
-}
-function signin() {
-  return `<main class="login-layout"><section class="login-art">${brand()}<h1>Manage your inventory<br>smarter with StockWise.</h1><p class="muted">One workspace for inventory, forecasts and purchasing decisions.</p><div class="notice">Academic prototype · The local application does not implement accounts or authentication.</div><a href="#home">Back to project home</a></section><section class="login-panel"><div class="login-card">${brand()}<h1>Welcome back!</h1><p>Explore the local StockWise demonstration.</p><label>Email address<input type="email" placeholder="Not collected in this prototype" disabled autocomplete="off"></label><label>Password<input type="password" placeholder="Not collected in this prototype" disabled autocomplete="off"></label><div class="login-meta"><span>Accounts are not enabled</span><a href="#settings">View scope</a></div><a class="primary" href="#overview">Open demo workspace</a><p>Account creation and password recovery are planned, not implemented.</p><small>Prototype only · no live authentication · no credentials are sent or stored.</small></div></section></main>`;
-}
-
 function drawChart(data, from, to) {
   const actual=data.history.filter(r=>r.date>=from&&r.date<=to).map(r=>({date:r.date,value:Number(r.units_sold)}));
   const predicted=data.forecast.filter(r=>r.date>=from&&r.date<=to).map(r=>({date:r.date,value:Number(r.predicted_units_sold)}));
@@ -201,7 +204,7 @@ async function loadChart(renderId) {
     if(renderId!==state.renderId)return;
     const chart=$('#active-chart');if(!chart)return;
     let from=state.from,to=state.to;
-    if(state.route==='overview'||state.route==='home'){from='2026-08-18';to='2026-09-14';}
+    if(state.route==='overview'){from='2026-08-18';to='2026-09-14';}
     chart.innerHTML=drawChart(data,from,to);chart.removeAttribute('role');
     if(state.route==='forecast'){
       const daily=$('#forecast-table');if(daily)daily.innerHTML=table(['Date','Forecast units','Evaluation status'],data.forecast.slice(0,7).map(r=>[e(r.date),number(r.predicted_units_sold,2),'Closed holdout · truth unavailable']),'First seven forecast days');
@@ -209,24 +212,20 @@ async function loadChart(renderId) {
   }catch(error){if(renderId!==state.renderId)return;const chart=$('#active-chart');if(chart)chart.innerHTML=`<div class="notice warning" role="alert">${e(error.message)} <button class="text-button" data-action="retry-chart">Retry chart</button></div>`;const daily=$('#forecast-table');if(daily)daily.textContent='Forecast data unavailable. No values have been substituted.';}
 }
 function render() {
-  const route=state.route, publicRoute=route==='home'||route==='signin';
-  const renderId=++state.renderId;
-  $('#app').hidden=publicRoute;$('#public-view').hidden=!publicRoute;
+  const route=state.route, renderId=++state.renderId;
   document.body.classList.toggle('compact-density',state.density==='compact');
   document.title=`${TITLES[route]} · StockWise`;
-  if(publicRoute){$('#public-view').innerHTML=route==='home'?home():signin();if(route==='home'&&state.meta)loadChart(renderId);return;}
   document.querySelectorAll('#navigation a').forEach(a=>{if(a.dataset.page===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-  const view=$('#view');view.setAttribute('aria-busy',String(state.loading));
-  if(state.loading){view.innerHTML='<div class="state-card" role="status"><h1>Loading workspace</h1><p>Reading the local demonstration outputs. Metrics will appear only after the request succeeds.</p><div class="skeleton"></div><div class="skeleton short"></div></div>';return;}
-  if(state.error){view.innerHTML=`<div class="state-card" role="alert"><span class="badge low">Data unavailable</span><h1>The workspace needs its local data</h1><p>${e(state.error)}</p><p>From the project directory, run <code>python prepare_demo.py</code> using your project environment. Then retry this page. Do not enter passwords or upload credentials.</p><button type="button" class="primary" data-action="retry">Retry loading data</button></div>`;return;}
-  const renderers={overview,inventory,forecast,purchase,performance,branches,settings};
-  view.innerHTML=renderers[route]();
+  const view=$('#view');if(!view)return;view.setAttribute('aria-busy',String(state.loading));
+  if(state.loading){view.innerHTML='<div class="state-card" role="status"><h1>Loading workspace</h1><p>Reading the local project outputs. Metrics will appear only after the request succeeds.</p><div class="skeleton"></div><div class="skeleton short"></div></div>';return;}
+  if(state.error){view.innerHTML=`<div class="state-card" role="alert"><span class="badge low">Data unavailable</span><h1>The workspace needs its local data</h1><p>${e(state.error)}</p><p>Run <code>python prepare_demo.py</code> using your project environment, then retry. Missing data are never replaced with sample values.</p><button type="button" class="primary" data-action="retry">Retry loading data</button></div>`;return;}
+  const renderers={overview,inventory,forecast,purchase,performance,branches,settings};view.innerHTML=renderers[route]();
   $('#alert-count').textContent=`(${state.rows.filter(r=>statusOf(r)!=='healthy').length})`;
-  $('#workspace-footer').textContent=`LOCAL DEMO · Synthetic data · Snapshot ${state.meta.as_of} · No supplier orders are sent. Source product and branch names are preserved.`;
+  $('#workspace-footer').textContent=`PROJECT DATA · Synthetic source dataset · Snapshot ${state.meta.as_of} · No supplier orders are sent. Source product and branch names are preserved.`;
   if(route==='overview'||route==='forecast')loadChart(renderId);
 }
 function readRoute() {
-  const value=location.hash.slice(1).split('?')[0]||'overview';state.route=TITLES[value]?value:'overview';state.page=1;
+  const value=location.hash.slice(1).split('?')[0]||'overview';state.route=Object.hasOwn(TITLES,value)?value:'overview';state.page=1;
   document.body.classList.remove('nav-open');$('.menu-toggle').setAttribute('aria-expanded','false');render();
 }
 function navigate(route) { if(state.route===route){render();}else{location.hash=route;} }
@@ -234,6 +233,7 @@ function resetFilters() { Object.assign(state,{store:'',product:'',category:'',s
 async function loadAll() {
   state.loading=true;state.error='';state.forecasts.clear();render();
   try{
+    await verifySession();
     const [meta,rows,performance]=await Promise.all([api('/api/meta'),api('/api/inventory'),api('/api/performance')]);
     if(!meta.stores?.length||!meta.products?.length||!rows.length)throw new Error('The local outputs contain no usable products or branches.');
     Object.assign(state,{meta,rows,performance});state.to=meta.forecast_end;
@@ -250,8 +250,10 @@ function openDetails(key) {
     <div class="link-group"><button class="primary" data-open-forecast="${e(pairKey(row))}">View forecast</button>${blocked?'<button class="secondary" data-action="quality">Review data checks</button>':''}</div><small>Local planning output only. This dialog does not create or send purchase orders.</small>`;
   $('#details-dialog').showModal();
 }
-function csvDownload(filename, rows) {
+async function csvDownload(filename, rows) {
   if(!rows.length)return;
+  // Recheck on the server even for an export derived from already-loaded browser rows.
+  await verifySession();
   const fields=Object.keys(rows[0]);
   const cell=value=>{let text=String(value??'');if(typeof value==='string'&&/^[\s]*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
   const content='\ufeff'+[fields.map(cell).join(','),...rows.map(row=>fields.map(key=>cell(row[key])).join(','))].join('\r\n');
@@ -259,7 +261,8 @@ function csvDownload(filename, rows) {
   const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function action(name) {
-  if(name==='clear'){resetFilters();render();}
+  if(name==='logout'){await logout();}
+  else if(name==='clear'){resetFilters();render();}
   else if(name==='prev'){state.page=Math.max(1,state.page-1);render();}
   else if(name==='next'){state.page++;render();}
   else if(name==='retry'){await loadAll();}
@@ -272,19 +275,18 @@ async function action(name) {
     if(from<'2026-06-01'||to>state.meta.forecast_end){$('#date-error').textContent='Choose dates within the available history and forecast.';return;}
     state.from=from;state.to=to;render();
   }else if(name==='reset-dates'){state.from='2026-06-01';state.to=state.meta.forecast_end;render();}
-  else if(name==='export-inventory'){csvDownload('stockwise_inventory.csv',filteredRows().map(r=>({store_id:r.store_id,city:r.city_he,product_id:r.product_id,product:r.product_name_he,category:r.category_he,on_hand:r.closing_stock_units,in_transit:r.in_transit_units,forecast_7d:r.forecast_7d,display_status:LABELS[statusOf(r)]})));}
-  else if(name==='export-purchase'){let rows=filteredRows();if(state.onlyOrders)rows=rows.filter(r=>!isBlocked(r)&&Number(r.recommended_units)>0);csvDownload('stockwise_purchase_plan.csv',rows.map(r=>({store_id:r.store_id,product_id:r.product_id,supplier:r.supplier_name_he,blocked:isBlocked(r),recommended_units:isBlocked(r)?'':r.recommended_units,order_date:isBlocked(r)?'':r.recommended_order_date,expected_arrival:isBlocked(r)?'':r.expected_arrival_date,source_reason:r.reason_he,source_warnings:r.warnings_he})));}
-  else if(name==='export-metrics'){csvDownload('stockwise_validation_metrics.csv',state.performance.metrics.filter(r=>Number(r.fold)===state.fold));}
-  else if(name==='export-forecast'){try{const row=selectedPair(),data=await getForecast(row);csvDownload(`stockwise_forecast_${row.store_id}_${row.product_id}.csv`,data.forecast.map(r=>({date:r.date,store_id:row.store_id,product_id:row.product_id,predicted_units_sold:r.predicted_units_sold})));}catch(error){const box=$('#date-error');if(box)box.textContent=error.message;}}
+  else if(name==='export-inventory'){await csvDownload('stockwise_inventory.csv',filteredRows().map(r=>({store_id:r.store_id,city:r.city_he,product_id:r.product_id,product:r.product_name_he,category:r.category_he,on_hand:r.closing_stock_units,in_transit:r.in_transit_units,forecast_7d:r.forecast_7d,display_status:LABELS[statusOf(r)]})));}
+  else if(name==='export-purchase'){let rows=filteredRows();if(state.onlyOrders)rows=rows.filter(r=>!isBlocked(r)&&Number(r.recommended_units)>0);await csvDownload('stockwise_purchase_plan.csv',rows.map(r=>({store_id:r.store_id,product_id:r.product_id,supplier:r.supplier_name_he,blocked:isBlocked(r),recommended_units:isBlocked(r)?'':r.recommended_units,order_date:isBlocked(r)?'':r.recommended_order_date,expected_arrival:isBlocked(r)?'':r.expected_arrival_date,source_reason:r.reason_he,source_warnings:r.warnings_he})));}
+  else if(name==='export-metrics'){await csvDownload('stockwise_validation_metrics.csv',state.performance.metrics.filter(r=>Number(r.fold)===state.fold));}
+  else if(name==='export-forecast'){const row=selectedPair(),data=await getForecast(row);await csvDownload(`stockwise_forecast_${row.store_id}_${row.product_id}.csv`,data.forecast.map(r=>({date:r.date,store_id:row.store_id,product_id:row.product_id,predicted_units_sold:r.predicted_units_sold})));}
 }
 document.addEventListener('click',event=>{
-  const target=event.target.closest('[data-action],[data-detail],[data-open-forecast],[data-branch],[data-scroll]');if(!target)return;
+  const target=event.target.closest('[data-action],[data-detail],[data-open-forecast],[data-branch]');if(!target)return;
   event.preventDefault();
-  if(target.dataset.action){action(target.dataset.action);}
+  if(target.dataset.action){action(target.dataset.action).catch(error=>{const box=$('#account-error');if(box)box.textContent=error.message;});}
   else if(target.dataset.detail){openDetails(target.dataset.detail);}
   else if(target.dataset.openForecast){const [store,product]=target.dataset.openForecast.split('|');Object.assign(state,{store,product});if($('#details-dialog').open)$('#details-dialog').close();navigate('forecast');}
   else if(target.dataset.branch){resetFilters();state.store=target.dataset.branch;navigate('inventory');}
-  else if(target.dataset.scroll){document.getElementById(target.dataset.scroll)?.scrollIntoView({behavior:'smooth'});}
 });
 document.addEventListener('change',event=>{
   const target=event.target;
@@ -297,12 +299,17 @@ let searchTimer;
 document.addEventListener('input',event=>{
   if(!['global-search','table-search'].includes(event.target.id))return;
   const input=event.target,id=input.id,value=input.value;
-  clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.query=value;state.page=1;$('#global-search').value=value;if(state.route!=='inventory'&&state.route!=='purchase')navigate('inventory');else{render();if(id==='table-search'){const next=$('#table-search');next?.focus();}}},180);
+  clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.query=value;state.page=1;$('#global-search').value=value;if(state.route!=='inventory'&&state.route!=='purchase')navigate('inventory');else{render();if(id==='table-search')$('#table-search')?.focus();}},180);
 });
 $('#global-search-form').addEventListener('submit',event=>{event.preventDefault();clearTimeout(searchTimer);const query=$('#global-search').value.trim().toLowerCase();if(query==='reports'||query==='report'){state.query='';navigate('performance');}else{state.query=$('#global-search').value;state.page=1;navigate('inventory');}});
 $('#notifications').addEventListener('click',()=>action('alerts'));
+$('#logout').addEventListener('click',logout);
 $('.menu-toggle').addEventListener('click',()=>{const open=document.body.classList.toggle('nav-open');$('.menu-toggle').setAttribute('aria-expanded',String(open));});
 $('#close-dialog').addEventListener('click',()=>$('#details-dialog').close());
 $('#details-dialog').addEventListener('click',event=>{if(event.target===$('#details-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});
 window.addEventListener('hashchange',readRoute);
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+// This check does not refresh the server-side idle deadline.
+setInterval(()=>{if(!document.hidden)verifySession().catch(()=>{});},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)verifySession().catch(()=>{});});
 readRoute();loadAll();

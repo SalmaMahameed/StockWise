@@ -1,10 +1,11 @@
-"""Sky & Cloud read-only presentation and local HTTP safeguards."""
+"""Sky & Cloud presentation and authorized local HTTP safeguards."""
 from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 import json
 import shutil
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -20,21 +21,24 @@ from stockwise.webdata import DashboardData
 
 @contextmanager
 def running(root):
-    server = create_server(0, root)
-    worker = threading.Thread(target=server.serve_forever, daemon=True)
-    worker.start()
-    try:
-        yield f'http://127.0.0.1:{server.server_port}'
-    finally:
-        server.shutdown(); server.server_close(); worker.join(timeout=3)
-
-
-def get(url):
-    try:
-        with urllib.request.urlopen(url) as response:
-            return response.status, response.read(), response.headers
-    except urllib.error.HTTPError as error:
-        return error.code, error.read(), error.headers
+    with tempfile.TemporaryDirectory() as temp:
+        server = create_server(0, root, auth_path=Path(temp) / 'users.db')
+        server.auth_store.register('HTTP Test', 'http@example.test', 'Temporary test passphrase 47!', 'Temporary test passphrase 47!')
+        token, _ = server.auth_store.login('http@example.test', 'Temporary test passphrase 47!')
+        opener = urllib.request.build_opener()
+        opener.addheaders = [('Cookie', f'stockwise_session_{server.server_port}={token}')]
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        def get(path):
+            try:
+                with opener.open(f'http://127.0.0.1:{server.server_port}' + path) as response:
+                    return response.status, response.read(), response.headers
+            except urllib.error.HTTPError as error:
+                return error.code, error.read(), error.headers
+        try:
+            yield get
+        finally:
+            server.shutdown(); server.server_close(); worker.join(timeout=3)
 
 
 @pytest.fixture(scope='module')
@@ -66,7 +70,10 @@ def test_metadata_distinguishes_snapshot_and_authentication(data):
     assert meta['as_of'] == '2026-08-31'
     assert meta['forecast_start'] == '2026-09-01'
     assert meta['forecast_end'] == '2026-10-31'
-    assert meta['authentication'] is False and meta['synthetic_data'] is True
+    assert meta['synthetic_data'] is True
+    # Authentication is enforced by the HTTP layer, not by direct Python data access.
+    with running(ROOT) as get:
+        assert json.loads(get('/api/meta')[1])['authentication'] is True
 
 
 def test_performance_keeps_model_selection_and_simulation_scope(data):
@@ -78,33 +85,32 @@ def test_performance_keeps_model_selection_and_simulation_scope(data):
 
 @pytest.mark.parametrize('path,mime', [('/', 'text/html'),('/styles.css','text/css'),('/app.js','text/javascript'),('/assets/cloud.svg','image/svg+xml'),('/assets/menu-marker.svg','image/svg+xml')])
 def test_static_assets_are_served_with_explicit_types(path, mime):
-    with running(ROOT) as base:
-        code, body, headers = get(base + path)
+    with running(ROOT) as get:
+        code, body, headers = get(path)
         assert code == 200 and body
         assert headers['Content-Type'].startswith(mime)
         assert headers['X-Content-Type-Options'] == 'nosniff'
 
 
-@pytest.mark.parametrize('path', ['/database/stockwise.db','/data/raw/products.csv','/.env','/assets/../../database/stockwise.db','/assets/%2e%2e/%2e%2e/database/stockwise.db','/run_pipeline.py'])
+@pytest.mark.parametrize('path', ['/database/stockwise.db','/data/raw/products.csv','/.env','/assets/../../database/stockwise.db','/assets/%2e%2e/%2e%2e/database/stockwise.db','/run_pipeline.py','/database/users.db'])
 def test_arbitrary_local_files_cannot_be_downloaded(path):
-    with running(ROOT) as base:
-        assert get(base + path)[0] == 404
+    with running(ROOT) as get:
+        assert get(path)[0] == 404
 
 
 def test_missing_package_renders_shell_and_recovers_after_setup(tmp_path):
     shutil.copytree(ROOT / 'web', tmp_path / 'web')
-    with running(tmp_path) as base:
-        assert get(base + '/')[0] == 200
-        code, body, _ = get(base + '/api/meta')
+    with running(tmp_path) as get:
+        assert get('/')[0] == 200
+        code, body, _ = get('/api/meta')
         assert code == 503 and json.loads(body)['code'] == 'data_unavailable'
         assert str(tmp_path).encode() not in body
-        # Copy only the files needed to initialize the read-only service.
         for folder, names in {'outputs':['recommendations.csv','holdout_predictions.csv'],
                               'reports':['validation_metrics.csv','data_quality.csv','simulation_results.csv','eda_insights.json','model_selection.json']}.items():
             (tmp_path / folder).mkdir()
             for name in names:
                 shutil.copyfile(ROOT / folder / name, tmp_path / folder / name)
-        assert get(base + '/api/meta')[0] == 200
+        assert get('/api/meta')[0] == 200
 
 
 def test_missing_database_does_not_create_an_empty_file(tmp_path):
@@ -113,17 +119,17 @@ def test_missing_database_does_not_create_an_empty_file(tmp_path):
         (tmp_path / folder).mkdir()
     for relative in ['outputs/recommendations.csv','outputs/holdout_predictions.csv','reports/validation_metrics.csv','reports/data_quality.csv','reports/simulation_results.csv','reports/eda_insights.json','reports/model_selection.json']:
         shutil.copyfile(ROOT / relative, tmp_path / relative)
-    with running(tmp_path) as base:
-        assert get(base + '/api/forecast?store=S001&product=P001')[0] == 500
+    with running(tmp_path) as get:
+        assert get('/api/forecast?store=S001&product=P001')[0] == 500
     assert not (tmp_path / 'database/stockwise.db').exists()
 
 
 def test_get_requests_leave_core_artifacts_unchanged():
     files = [ROOT / name for name in ['outputs/recommendations.csv','outputs/holdout_predictions.csv','database/stockwise.db']]
     before = [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
-    with running(ROOT) as base:
+    with running(ROOT) as get:
         for url in ['/api/meta','/api/inventory','/api/performance','/api/forecast?store=S001&product=P001']:
-            assert get(base + url)[0] == 200
+            assert get(url)[0] == 200
     assert before == [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
 
 
@@ -134,5 +140,5 @@ def test_asset_root_dimensions_are_preserved():
 
 
 def test_no_temporary_figma_asset_urls_are_used_at_runtime():
-    for filename in ['web/index.html','web/styles.css','web/app.js']:
+    for filename in ['web/index.html','web/styles.css','web/app.js','web/auth.html']:
         assert 'figma.com/api/mcp/asset' not in (ROOT / filename).read_text()

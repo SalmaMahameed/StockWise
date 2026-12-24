@@ -1,4 +1,4 @@
-"""Reproducible tests for data, leakage prevention, forecasts, inventory, and the dashboard."""
+"""Reproducible tests for data, leakage prevention, forecasts, inventory, and authenticated HTTP."""
 import sys,json,sqlite3,threading,urllib.request,urllib.error
 from pathlib import Path
 import numpy as np
@@ -27,7 +27,7 @@ def test_keys_unique(tables):
 
 def test_quality_report():
  q=DashboardData(ROOT).quality
- # Original demonstration outputs use Hebrew values; regenerated outputs use English.
+ # Support the original supplied package and regenerated English reports.
  assert not q['status'].isin(['failed', '\u05e0\u05db\u05e9\u05dc']).any();assert len(q)==107
 
 def test_inventory_balance(tables):
@@ -114,20 +114,23 @@ def test_dashboard_data_filters():
 def test_dashboard_rejects_unknown_identifier():
  with pytest.raises(ValueError):DashboardData(ROOT).inventory("' OR 1=1 --",'P001')
 
-def test_http_end_to_end():
- server=create_server(0,ROOT);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+def test_http_end_to_end(tmp_path):
+ server=create_server(0,ROOT,auth_path=tmp_path/'users.db');thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
  base=f'http://127.0.0.1:{server.server_port}'
+ server.auth_store.register('HTTP Test', 'http@example.test', 'Temporary test passphrase 47!', 'Temporary test passphrase 47!')
+ token,_=server.auth_store.login('http@example.test','Temporary test passphrase 47!')
+ opener=urllib.request.build_opener()
+ opener.addheaders=[('Cookie', f'stockwise_session_{server.server_port}={token}')]
  try:
   for path in ['/','/api/meta','/api/inventory?store=S001&product=P001','/api/forecast?store=S001&product=P001','/api/performance','/api/export?store=S001']:
-   with urllib.request.urlopen(base+path) as r:assert r.status==200 and len(r.read())>0
-  with pytest.raises(urllib.error.HTTPError) as e:urllib.request.urlopen(base+'/api/inventory?store=missing')
+   with opener.open(base+path) as r:assert r.status==200 and len(r.read())>0
+  with pytest.raises(urllib.error.HTTPError) as e:opener.open(base+'/api/inventory?store=missing')
   assert e.value.code==400
  finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
 
 def test_inconsistent_pipeline_blocks_recommendations():
  d=pd.read_csv(ROOT/'outputs/recommendations.csv')
- # Verify the numerical safeguard independently of translated status messages.
  bad=d[d.in_transit_units.ne(d.pending_orders_units)]
  assert len(bad)==22;assert bad.recommended_units.eq(0).all();assert bad.reason_he.fillna('').str.len().gt(0).all()
 
