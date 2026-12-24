@@ -1,24 +1,26 @@
 # Semester A implementation
 
+Current submission index: [SUBMISSION](../SUBMISSION.md). Synchronized 24 December 2026. The method and saved experiment below are unchanged; account access and submission documentation now reflect the current release.
+
 ## Scope and provenance
 
-This repository is an English-language adaptation of the code in `StockWise_Semester_A_Full_Package.zip`. It is an academic prototype, not a production inventory system. The academic submission remains in Hebrew and is maintained separately; no submission chapters or personal identifiers are included here.
+StockWise began as an English-language adaptation of the code in `StockWise_Semester_A_Full_Package.zip` and now includes the Sky & Cloud interface and real local registration. It is an academic prototype, not a production inventory system. Hebrew submission chapters 2–6 and personal cover details are maintained separately.
 
-The experimental results below were recorded in the supplied implementation package. They are not claims that models were retrained during repository initialization. The repository preserves the forecasting and purchasing calculations while translating documentation, comments, user-facing messages, and quality-report labels. Legacy `_he` column names remain for source and output compatibility; generated explanations in those output columns now use English.
+The results below were recorded in the supplied implementation package. Models were not retrained during repository initialization or this submission synchronization. Forecasting and purchasing calculations are preserved. Legacy `_he` column names remain for compatibility; old saved explanations can be Hebrew while regenerated messages use English.
 
 ## Data and database
 
-The supplied synthetic dataset describes 5 stores, 48 products, and 8 suppliers. Training and internal validation cover 2024-01-01 through 2026-08-31. The 61-day closed holdout covers 2026-09-01 through 2026-10-31 and contains 14,640 product-store-date keys.
+The synthetic dataset contains 5 stores, 48 products and 8 suppliers. Training and internal validation cover 2024-01-01 through 2026-08-31. The 61-day closed holdout covers 2026-09-01 through 2026-10-31 and contains 14,640 product-store-date keys.
 
-The executed local implementation imports 11 source tables into SQLite with keys, relationships, constraints, and indexes. The dashboard reads sales history from SQLite and experiment outputs from files. The database holdout table preserves the original blank targets; generated forecasts are stored separately.
+The executed implementation imports 11 source tables into SQLite with keys, relationships, constraints and indexes. The dashboard reads sales history from SQLite and experiment outputs from files. The holdout table preserves blank targets; generated forecasts are separate.
 
-SQL Server schema and loader files are supplied, but the team's SQL Server connection still needs verification. Use a dedicated empty database. Either inspect/create the schema manually or run the loader; do not create the tables manually and then run a loader that requires an empty database. Credentials belong in `STOCKWISE_DATABASE_URL`, not source control.
+SQL Server schema and loader files are optional. Their connection on team machines remains unverified. Use a dedicated empty database; do not create tables manually and then run a loader that requires an empty database. Credentials belong in `STOCKWISE_DATABASE_URL`, not source control. SQLite was selected for a portable relational initial implementation; supervisor confirmation of the rationale remains a review item.
 
 ## Forecasting experiment
 
-Four models are compared: weekly seasonal naive, the matching weekday mean over four previous weeks, LightGBM, and XGBoost. Forecast origins are 2026-02-28, 2026-04-30, and 2026-07-01; each validation window is 61 days across 240 series.
+Four models are compared: weekly seasonal naive, matching-weekday mean over four previous weeks, LightGBM and XGBoost. Origins are 2026-02-28, 2026-04-30 and 2026-07-01; each window is 61 days across 240 series.
 
-Hyperparameters are prespecified. Model selection minimizes pooled WAPE over the first two windows only and is frozen before the third. The third window is additional internal validation, not the closed holdout.
+Hyperparameters are prespecified. Selection minimizes pooled WAPE over the first two windows only and is frozen before the third. The third window is additional internal validation, not the closed holdout.
 
 | Model | Recorded fold-3 WAPE |
 |---|---:|
@@ -27,35 +29,45 @@ Hyperparameters are prespecified. Model selection minimizes pooled WAPE over the
 | LightGBM | 33.4954% |
 | XGBoost | 34.4539% |
 
-LightGBM's relative improvement is 27.55% against seasonal naive but 9.20% against the stronger weekday-average baseline. Both comparisons must be reported. Its mean bias remains approximately -0.885 units per observation.
+LightGBM improves relatively by 27.55% against seasonal naive and 9.20% against the stronger weekday-average baseline. Both comparisons must be reported. Its mean bias is approximately -0.885 units per observation. The proposed 10% target is not met against the stronger baseline. Confidence intervals and statistical significance are not established.
 
-Features include product, store, and category codes; calendar information; list price; planned discounts; past sales; and shifted rolling summaries. Future closing inventory, actual future prices, stockout flags, actual post-origin sales, and the simulation demand multiplier are excluded.
+[RESULTS_BY_SEGMENT](RESULTS_BY_SEGMENT.md) presents store/category/product cuts from the same frozen third window. These were independently recomputed from the saved validation predictions for the synchronized submission, without retraining or model reselection.
 
-**Promotion availability is an assumption:** the implementation treats the supplied promotion calendar as known in advance. No promotion creation timestamp verifies this. Confirm it with the supervisor or run a sensitivity experiment without future promotions.
+Features include product/store/category codes, calendar information, list price, planned discounts, past sales and shifted rolling summaries. Future closing inventory, actual future prices, stockout flags, post-origin actual sales and the simulation demand multiplier are excluded.
 
-Forecasts are recursive: after the origin, predictions rather than actual future sales extend the history. Errors may accumulate over the horizon. Expected sales forecasts can be fractional; purchasing quantities are rounded to pack-size multiples.
+**Promotion availability is an assumption:** the supplied promotion calendar is treated as known in advance. No creation timestamp verifies this. Confirm with the supervisor or perform a separate sensitivity experiment without future promotions.
 
-No holdout accuracy is calculated because its truth labels are unavailable. The 14,640 submitted predictions must not be presented as observations or test results.
+Forecasts are recursive: predictions rather than actual future sales extend the history after each origin. Errors can accumulate. Expected sales can be fractional; purchasing quantities are rounded to pack-size multiples.
+
+No holdout accuracy is calculated because truth labels are unavailable. The 14,640 predictions are not observations or measured holdout results.
 
 ## Data quality finding
 
-The original run recorded 107 checks: 102 passed, four expected missing-value cases, and one reconciliation warning. On 2026-08-31, 22 product-store pairs have in-transit quantities that differ from summed open purchase orders. The source is not automatically repaired. Purchase recommendations for those pairs are blocked and include both quantities and an explanation.
+The original run recorded 107 checks: 102 passed, four expected missing-value cases and one reconciliation warning. On 2026-08-31, 22 product-store pairs have in-transit quantities inconsistent with summed open orders. Source data are not automatically repaired. Recommendations for these pairs are blocked and show both quantities and an explanation.
 
-At the simulation origin, 23 inconsistent pairs were excluded, leaving 217 series. This is a different date and a different count from the final recommendation snapshot. Exclusions are recorded in `reports/simulation_excluded_pairs.csv`.
+At the different simulation origin, 23 inconsistent pairs were excluded, leaving 217 series. Exclusions are in `reports/simulation_excluded_pairs.csv`. The different counts must not be conflated.
 
 ## Purchasing policy and simulation
 
-The prototype combines a reorder point and target-stock rule with nominal lead time, safety stock, physical stock, in-transit stock, and pack sizes. The 95% service target is a planning parameter under a normal approximation, not a guaranteed achieved service level. Daily forecast-error variability is estimated using folds 1 and 2 only; the formula assumes independent daily errors.
+The prototype combines a reorder point and target-stock rule, nominal lead time, safety stock, physical stock, in-transit stock and pack sizes. The 95% service target is a planning parameter under a normal approximation, not a guaranteed achieved level. Daily forecast-error variability uses folds 1 and 2 only; the formula assumes independent daily errors.
 
-Both simulated policies start from the same stock and pipeline. The baseline uses the 28-day pre-origin sales mean; the proposed policy uses the frozen forecast. Other policy parameters are shared. Observed sales proxy demand and therefore retain historical stockout censoring.
+Both policies start from the same stock and pipeline. The baseline uses the 28-day pre-origin sales mean; the proposed policy uses the frozen forecast. Other policy parameters are shared. Observed sales proxy demand and retain historical stockout censoring.
 
-The scenario assumes fixed nominal lead times and daily waste rates estimated from past data. Overdue initial orders are assumed to arrive on the first simulation day, without using actual future arrival dates. There is no batch-age model, latent-demand recovery, causal identification, or random supplier-delay experiment.
+The scenario assumes fixed nominal lead times and daily waste rates estimated from past data. Overdue initial orders arrive on the first simulation day by assumption, without using actual future arrivals. There is no batch-age model, latent-demand recovery, causal identification or random supplier-delay experiment.
 
-Scenario costs are ILS 20 per order and 0.05% of unit cost per holding day. Operating cost includes holding, ordering, waste, and a lost-margin proxy. Purchasing outlay and ending inventories are reported separately. A lower simulated cost is not proven real-world savings. Full budget and quantity optimization is not implemented.
+Costs are ILS 20 per order and 0.05% of unit cost per holding day. Operating cost includes holding, ordering, waste and a lost-margin proxy. Purchasing outlay and ending inventories are reported separately. A lower simulated cost is not proven real-world savings. Full budget/quantity optimization is not implemented.
+
+## Dashboard and account access
+
+Seven destinations cover overview, inventory, forecasts, purchase planning, reports, branches and account/settings. The application starts at `/login` without a valid session. Registration creates a local account; a separate sign-in is required. Logout invalidates the session. Every retail-data API and export is protected on the server.
+
+`database/users.db` stores accounts/sessions separately from `database/stockwise.db`. All accounts on one installation share the same retail dataset. They are not manager/operator authorization roles or separate tenants. Neither account records nor personal submission identifiers are committed. See [AUTHENTICATION](AUTHENTICATION.md) for password hashing, cookies, CSRF controls and explicit limitations.
+
+The server remains on `127.0.0.1`. It does not send supplier orders. Email verification, password recovery, MFA, role-based access and secure public deployment are absent. Local account verification is not production security certification.
 
 ## Running and checking
 
-See the root README for setup. The complete pipeline creates local reports, models, outputs, and a SQLite database. Existing generated files at those paths are replaced. `--rebuild-db` backs up an existing database first; `--skip-charts` skips plots. Raw data are not altered.
+Use the README for setup and existing saved results. Full experiments require the full dependencies and replace generated artifacts at the same paths; back up outputs first. `--rebuild-db` backs up and rebuilds the retail database only; `--skip-charts` skips plots. Raw data and the separate account database are not pipeline outputs.
 
 ```powershell
 python run_pipeline.py
@@ -63,11 +75,16 @@ python -m pytest -q --junitxml=reports/test_results.xml
 python run_dashboard.py
 ```
 
-The original experiment environment was Python 3.13.5 on Linux. Package versions are pinned in `requirements.txt`; the original environment metadata is available in the separately shared package. Local Windows and team SQL Server compatibility still require verification.
+Original forecasting used Python 3.13.5/Linux with pinned requirements. Team Windows compatibility, acceptance and optional SQL Server connectivity need local checks.
 
-The project tests cover keys, inventory balance, metrics, recursive forecasts, invariance to future actual sales, holdout completeness, pack rounding, blocked recommendations, SQLite integrity, filtering, and HTTP responses. They require local source data and generated results.
+The existing suites cover source keys, balance, metrics, recursive leakage checks, holdout completeness, pack rounding, blocked recommendations, database integrity, HTTP and accounts. They require their documented dependencies and local results. The standalone submission audit recomputes evidence without model fitting:
 
-Browser checks are optional:
+```powershell
+python tools/submission_audit.py
+python -m unittest discover -s tests -p 'test_submission*.py' -v
+```
+
+Optional direct browser checks for a normal local environment:
 
 ```powershell
 python -m pip install playwright
@@ -75,16 +92,10 @@ python -m playwright install chromium
 python tools/browser_checks.py
 ```
 
-An existing Chromium executable can be selected using `STOCKWISE_CHROMIUM_PATH`. Browser checks inject the local service into the page; HTTP is tested separately. These are not load, security, or real-user usability tests. The proposed three-second response target on team hardware is not established by this import.
+The direct browser runner uses disposable accounts. Earlier environment-limited browser runs used a bridge/injected service, not direct loopback navigation. [VALIDATION](VALIDATION.md) distinguishes these releases and the current audit. No load, penetration, formal usability test or team-machine three-second response result is implied.
 
-## Dashboard and limitations
+## Remaining review and next semester
 
-The local dashboard has inventory, forecast, purchasing, and performance views. It binds to loopback, is read-only, has no production authentication, and does not send orders. Do not expose it to the public internet as a secure service.
+Complete and record team acceptance, actual contributions, official deadlines and supervisor review of selected use cases, database choice, in-transit discrepancies, promotion availability and simulation assumptions. Potential later work includes censored demand, expiry batches, uncertainty, delayed supplies and usability.
 
-Repository interface labels are English. Original dataset product and location names remain as supplied. Older demonstration artifacts can retain Hebrew report text; regenerate outputs to use the updated report labels and explanations.
-
-## Remaining work
-
-Run the project on team machines, verify SQL Server, investigate pipeline discrepancies, confirm promotion availability and cost assumptions, and review the code and text with the supervisor. Later work includes censored demand, expiry batches, uncertainty, delayed supplies, usability, and security.
-
-The implementation was developed with AI assistance. Team members must understand, verify, adapt, and be able to defend the work. Repository initialization does not replace submission, presentations, attendance, or supervisor approval.
+AI assistance was used. Team members must understand, verify and defend the code, reported evidence and limitations. The submission materials do not replace presentations, attendance or supervisor approval.

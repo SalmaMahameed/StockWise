@@ -1,123 +1,89 @@
 # StockWise
 
-Inventory optimization and sales forecasting for an academic final project at Ruppin Academic Center.
+Inventory optimization and sales forecasting — Ruppin Academic Center, Project 23.
 
 **Academic supervisor:** Shay Avraham  
-**Project:** 23 — Semester A prototype  
-**Repository language:** English  
-**Academic submission language:** Hebrew; submission documents are maintained separately.
+**Scope:** Semester A initial implementation and submission edition, 24 December 2026  
+**Repository and interface:** English · **Academic report and presentation:** Hebrew
 
-StockWise combines data validation, exploratory analysis, chronological forecasting experiments, inventory recommendations and a local dashboard. The supplied retail dataset is synthetic. The application does not send purchase orders to suppliers and is not a production system.
+**Start with the [submission index](SUBMISSION.md):** it connects the current code, Hebrew report, updated Canva presentation, Figma design, requirements, results and remaining sign-offs. A polished interface is not a claim of supervisor approval or completion of the annual project.
 
-## Sky & Cloud interface and account access
+## Current application
 
-The interface follows the team's Figma design. Seven workspace destinations cover overview, inventory, forecasting, purchase planning, reports/data quality, branches and account/settings.
+StockWise validates supplied synthetic retail data, evaluates sales forecasts chronologically, produces initial inventory recommendations and displays saved results. Seven Sky & Cloud workspace destinations cover overview, inventory, forecasting, purchase planning, reports/data quality, branches and account/settings.
 
-**Registration and sign-in are now required.** Opening the local server without a valid session redirects to `/login`. Choose **Create an account**, enter your name, email and a unique password/passphrase of 15–128 characters, then sign in. There is no guest workspace or default account. Data endpoints and CSV export enforce this requirement on the server, not only in the browser.
+**Registration and sign-in are required.** An anonymous request to the local root redirects to `/login`. Choose **Create an account**, enter a name, email and a unique 15–128 character password/passphrase, then sign in separately. There is no guest workspace or default account. The server protects data endpoints and CSV export, not just browser navigation.
 
-Account data is stored locally in `database/users.db`, separately from the supplied retail database. All registered users of one installation share the existing project dataset. Accounts are not synchronized by GitHub. Email verification, password recovery, roles and public hosting are not implemented. See [account setup, security boundaries and tests](docs/AUTHENTICATION.md).
+Accounts persist in `database/users.db`, separately from the retail database. All accounts on one installation share the supplied project dataset. GitHub does not synchronize application accounts. No email verification, password recovery, MFA, role-based access or public hosting is implemented. See [authentication](docs/AUTHENTICATION.md).
 
-The UI uses the saved experiment outputs with explicit loading, empty, error and blocked-recommendation states. Registration does not change those outputs or retrain models. The original Sky & Cloud workspace stylesheet remains unchanged. See [design mapping](docs/UI_SKY_CLOUD.md); its earlier visual-only access statements are superseded by the authentication guide.
+## Update your existing installation
 
-## Update an existing local installation
-
-Stop the dashboard with Ctrl+C. In the StockWise directory:
+Stop the running server with Ctrl+C. From the StockWise directory:
 
 ```powershell
 git pull --ff-only
 .\.venv\Scripts\python.exe run_dashboard.py
 ```
 
-Open `http://127.0.0.1:8765`. Create an account once, then sign in. No additional dependency installation or data extraction is needed for the authentication update. Do not overwrite repository code with the older demonstration ZIP. Preserve local edits if Git refuses a fast-forward update.
+Open `http://127.0.0.1:8765`. Do not open `web/index.html` directly. Keep the terminal running while using the site. Preserve local edits if Git refuses the update; do not reset or delete your work.
 
-## Repository contents
+This submission synchronization requires no new packages, data extraction or model training. Existing accounts and retail data remain local and unchanged.
 
-```text
-StockWise/
-├── src/stockwise/       # Data, validation, forecasts, inventory, accounts, dashboard services
-├── tests/              # Project, HTTP and account tests
-├── tools/              # Browser checks with disposable accounts
-├── web/                # Sky & Cloud workspace and real account forms
-├── database/           # SQL Server schema; local databases are not committed
-├── data/raw/           # Local supplied data; see its README
-├── docs/               # Implementation, design, access and collaboration documentation
-├── prepare_demo.py     # Install only data and outputs from the shared local ZIP
-├── run_pipeline.py
-├── run_dashboard.py
-├── load_sqlserver.py
-├── requirements.txt
-├── requirements_demo.txt
-├── requirements_optional.txt
-└── CONTRIBUTING.md
-```
-
-Source data, databases (including account records), trained models, generated reports, credentials and academic documents containing personal identifiers are intentionally excluded from Git. Do not upload them through the GitHub website: `.gitignore` does not protect manual browser uploads.
-
-## Prepare a new local checkout
+## New checkout and existing results
 
 ```powershell
 git clone https://github.com/SalmaMahameed/StockWise.git
 cd StockWise
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements_demo.txt
-```
-
-These commands use the environment's interpreter directly; activation is optional. For macOS/Linux, use `.venv/bin/python`. The original forecasting experiment ran on Python 3.13.5/Linux; compatibility with the team's operating systems still needs local verification.
-
-## Use existing demonstration outputs — automatic setup
-
-Download the separately shared `StockWise_Semester_A_Full_Package.zip` from the project conversation. Leave it in Downloads, without extracting it. From the repository root:
-
-```powershell
 .\.venv\Scripts\python.exe prepare_demo.py --start
 ```
 
-The script verifies the ZIP, locates it automatically or opens a file picker, and installs only `data/raw/`, `outputs/`, `reports/` and `database/stockwise.db`. It does not replace source code, account records or academic documents, train models, or upload data. Identical files are kept; different existing destination files cause a safe stop before copying. Stop any running dashboard before setup.
+Before the last command, download the separately shared original `StockWise_Semester_A_Full_Package.zip` to Downloads. Leave it as a ZIP. The installer verifies it and copies only `data/raw/`, `outputs/`, `reports/` and `database/stockwise.db`. It never replaces current code, account records or submission documents. Different existing destination files cause a safe stop; identical files are retained. See [demo setup](docs/DEMO_SETUP.md).
 
-The ZIP must already be available locally. It is not downloaded from GitHub by the script. See [automatic demo setup](docs/DEMO_SETUP.md) for paths and troubleshooting. After installation, normal launches only require `run_dashboard.py`; you do not need to rerun the installer.
+The old ZIP supplies data and saved results, **not the latest source code**. Do not copy its old `web/` or source files over this checkout. For macOS/Linux use `.venv/bin/python`. Python compatibility on each team computer must be checked; the original forecasting experiment used Python 3.13.5/Linux.
 
-Older outputs may contain Hebrew explanations. The current interface and repository documentation are in English; original product and location names remain unchanged. No data values are substituted to match visual mockups.
+## Evidence, validation and hand-in
 
-## Prepare source data and rerun experiments
+```powershell
+.\.venv\Scripts\python.exe tools/submission_audit.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p 'test_submission*.py' -v
+.\.venv\Scripts\python.exe tools/build_submission.py
+```
 
-Place one copy of the supervisor's original source files directly in `data/raw/`, retaining their filenames and contents. See [data preparation](data/raw/README.md).
+The audit verifies saved source hashes, chronological coverage, all forecasting metric cuts, holdout keys and values, purchasing safeguards and SQLite integrity. It does not train models or access accounts. The archive tool packages the committed source and records its commit; it refuses dirty tracked files and tracked private/generated artifacts. It does not collect local users, datasets or academic documents. See [validation evidence](docs/VALIDATION.md) and [team acceptance](docs/ACCEPTANCE_TEST.md).
 
-Training data end on **2026-08-31**. The closed holdout covers **2026-09-01 to 2026-10-31**, with **14,640** product-store-date keys. Holdout truth is not available and must not be fabricated. Source columns such as `product_name_he` are retained.
+| Submission resource | Location |
+|---|---|
+| Current requirements and use cases | [Traceability](docs/REQUIREMENTS_TRACEABILITY.md) |
+| Overall, store, category and difficult-product results | [Segment results](docs/RESULTS_BY_SEGMENT.md) |
+| Method, assumptions and limitations | [Implementation](docs/IMPLEMENTATION.md) |
+| Editable UI and account flow | [Figma](https://www.figma.com/design/9ziUOEYLdXyLJgZ0bIth3M) · [UI mapping](docs/UI_SKY_CLOUD.md) |
+| Hebrew summary presentation, 31 slides | [Canva submission edition](https://www.canva.com/design/DAHepKwSV7E/edit) |
+| Hebrew report, chapters 2–6 | `StockWise_Semester_A_Submission_HE.docx`, shared separately |
 
-Install the full dependencies only when running experiments/tests, not merely opening existing results:
+The Word report and PowerPoint are kept outside Git because academic documents may contain personal identifiers. The previous Canva progress deck is preserved; use the linked submission edition for the synchronized content.
+
+## Rerun experiments only when needed
+
+Use the original supervisor-supplied files, directly inside `data/raw/`, with unchanged filenames and values. Training ends on 2026-08-31; the closed holdout is 2026-09-01 through 2026-10-31, with 14,640 keys and no truth labels.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run_pipeline.py
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe run_dashboard.py
 ```
 
-The pipeline creates SQLite retail tables, reports, charts, model artifacts, forecasts and recommendations. Generated outputs at the same paths are replaced. Back up results before rerunning. An existing retail database is preserved unless `--rebuild-db` is supplied; that option backs it up before rebuilding. The separate account database is not a pipeline output.
+The pipeline replaces generated outputs at the same paths. Back up results before rerunning. Existing retail SQLite data are preserved unless `--rebuild-db` is supplied, which first backs up the retail database. The separate account database is not a pipeline output. Full project tests need source data, saved outputs and full dependencies; a clean clone alone is insufficient.
 
-The full test suite requires source data and generated outputs. A clean clone alone is insufficient for all project tests. Authentication tests use temporary account databases and do not register real teammates.
+SQL Server schema/loader files remain an optional, unverified alternative. Use a dedicated empty database and `STOCKWISE_DATABASE_URL`; never hardcode or commit credentials. The executed local prototype uses SQLite.
 
-## SQL Server
+## Boundaries and collaboration
 
-The executed local implementation uses SQLite. SQL Server support is provided through `database/schema_sqlserver.sql` and `load_sqlserver.py`. Use a dedicated empty database and supply the SQLAlchemy connection URL in the `STOCKWISE_DATABASE_URL` environment variable. Do not hardcode or commit credentials. Install optional dependencies and the appropriate system ODBC driver for this path.
+The supplied retail data are synthetic. Sales are an imperfect demand proxy. Future promotion availability and inventory cost assumptions need supervisor confirmation. Inconsistent in-transit inventory blocks recommendations. Closed-holdout accuracy is unknown. Simulation outcomes are not proven commercial savings, and CSV export does not submit supplier orders.
 
-The team's SQL Server connection must be verified separately. The loader refuses to overwrite project tables. The new local account store uses SQLite and is not part of this optional SQL Server import.
+Keep the server on `127.0.0.1`; do not expose this development HTTP server publicly. Do not upload `users.db`, passwords, source datasets or submission IDs. `.gitignore` does not protect manual GitHub browser uploads. Source names and `_he` fields are retained for compatibility; older output explanations may be Hebrew.
 
-## Forecasting and inventory safeguards
+Use branches and pull requests: [CONTRIBUTING](CONTRIBUTING.md), [team setup](docs/GITHUB_SETUP.md). Application registration and GitHub invitations are separate. Record actual contributions and run the acceptance scenario on team machines before hand-in. No approvals, Windows results or personal contributions are generated on the team's behalf.
 
-- Compare seasonal-naive and four-week weekday-average baselines with LightGBM and XGBoost.
-- Use three chronological 61-day windows; select the model using the first two only.
-- Forecast recursively without actual future sales as lag inputs.
-- Block purchase recommendations when reported in-transit stock does not reconcile with open orders.
-- Treat observed sales as an imperfect demand proxy and simulated costs as scenario assumptions, not proven business savings.
-- Keep the server on loopback. Local account access is not a production identity/deployment system; do not expose this HTTP development server publicly.
-
-See [implementation details](docs/IMPLEMENTATION.md) and [current authentication scope](docs/AUTHENTICATION.md).
-
-## Team collaboration and academic use
-
-Use a separate branch for each change and a pull request for review. See [CONTRIBUTING.md](CONTRIBUTING.md) and [team setup](docs/GITHUB_SETUP.md). GitHub collaborator invitations and application registration are separate; teammates are not automatically given either kind of account.
-
-All maintained code documentation, comments, issue templates and commit messages are in English. Academic documents remain in Hebrew and outside the repository.
-
-This implementation was developed with AI assistance. Team members must review, understand, test and explain the code and results. This repository does not establish supervisor approval or completion of the annual project. No open-source license has been selected; do not assume permission to redistribute the supplied dataset or publish submission documents.
+AI assistance was used. Team members must review, understand and be able to explain the code and evidence. No open-source license is selected; do not assume permission to redistribute the supplied dataset.
