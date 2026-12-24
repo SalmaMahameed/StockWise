@@ -26,7 +26,9 @@ def test_keys_unique(tables):
  assert all(not tables[n].duplicated(k).any() for n,k in KEYS.items())
 
 def test_quality_report():
- q=pd.read_csv(ROOT/'reports/data_quality.csv');assert not q['status'].eq('failed').any();assert len(q)==107
+ q=DashboardData(ROOT).quality
+ # Original demonstration outputs use Hebrew values; regenerated outputs use English.
+ assert not q['status'].isin(['failed', '\u05e0\u05db\u05e9\u05dc']).any();assert len(q)==107
 
 def test_inventory_balance(tables):
  d=tables['inventory'];assert (d.closing_stock_units==d.opening_stock_units+d.received_units-d.waste_units-d.sold_units+d.returned_units).all()
@@ -124,7 +126,10 @@ def test_http_end_to_end():
 
 
 def test_inconsistent_pipeline_blocks_recommendations():
- d=pd.read_csv(ROOT/'outputs/recommendations.csv');bad=d[d.data_status=='requires_review'];assert len(bad)==22;assert bad.recommended_units.eq(0).all();assert bad.reason_he.str.contains('blocked').all()
+ d=pd.read_csv(ROOT/'outputs/recommendations.csv')
+ # Verify the numerical safeguard independently of translated status messages.
+ bad=d[d.in_transit_units.ne(d.pending_orders_units)]
+ assert len(bad)==22;assert bad.recommended_units.eq(0).all();assert bad.reason_he.fillna('').str.len().gt(0).all()
 
 def test_simulation_excludes_inconsistent_initial_state():
  d=json.loads((ROOT/'reports/simulation_assumptions.json').read_text());assert d['included_series']==217 and d['excluded_inconsistent_series']==23

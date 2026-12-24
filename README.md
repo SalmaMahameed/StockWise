@@ -9,6 +9,14 @@ Inventory optimization and sales forecasting for an academic final project at Ru
 
 StockWise combines data validation, exploratory data analysis, chronological forecasting experiments, inventory recommendations, and a local dashboard. The supplied retail dataset is synthetic. The application does not send purchase orders to suppliers and is not a production system.
 
+## Sky & Cloud interface
+
+The interface follows the team's updated Figma design. Seven workspace destinations cover overview, inventory, forecasting, purchase planning, reports and data quality, branches, and read-only settings. Home and prototype-access screens complete the navigation; the access screen does not collect credentials or implement authentication.
+
+The UI uses saved experiment outputs, with explicit loading, empty, error and blocked-recommendation states. This design update does not retrain models or change the saved forecasts, recommendations or database. See [design mapping, behavior and validation](docs/UI_SKY_CLOUD.md).
+
+For an existing checkout with demonstration data installed, stop the dashboard, run `git pull --ff-only`, then run `python run_dashboard.py` in the project's virtual environment. Do not overwrite repository code with the older demonstration ZIP.
+
 ## Repository contents
 
 ```text
@@ -16,10 +24,10 @@ StockWise/
 ├── src/stockwise/       # Data, validation, forecasting, inventory, and dashboard services
 ├── tests/              # Automated project tests
 ├── tools/              # Browser checks
-├── web/                # Local dashboard
+├── web/                # Sky & Cloud HTML, CSS, JavaScript and local SVG assets
 ├── database/           # SQL Server schema; local databases are not committed
 ├── data/raw/           # Local source data; see the preparation instructions
-├── docs/               # Implementation and collaboration documentation
+├── docs/               # Implementation, design and collaboration documentation
 ├── prepare_demo.py     # Safely install data and outputs from the shared local ZIP
 ├── run_pipeline.py
 ├── run_dashboard.py
