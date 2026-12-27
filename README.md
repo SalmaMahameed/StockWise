@@ -1,89 +1,113 @@
-# StockWise
+# StockWise — SQL Server migration candidate
 
-Inventory optimization and sales forecasting — Ruppin Academic Center, Project 23.
+Inventory optimization and sales forecasting, Ruppin Academic Center, Project 23.
+Repository and interface: English. Academic documents: Hebrew, maintained separately.
 
-**Academic supervisor:** Shay Avraham  
-**Scope:** Semester A initial implementation and submission edition, 24 December 2026  
-**Repository and interface:** English · **Academic report and presentation:** Hebrew
+## Status of this branch
 
-**Start with the [submission index](SUBMISSION.md):** it connects the current code, Hebrew report, updated Canva presentation, Figma design, requirements, results and remaining sign-offs. A polished interface is not a claim of supervisor approval or completion of the annual project.
+This branch makes **Microsoft SQL Server the default runtime database**, managed using
+SSMS. It migrates both original retail tables and website accounts/sessions. It does
+not retrain forecasting models or replace saved CSV/JSON experiment results.
 
-## Current application
+**A live SQL Server/Windows acceptance run is still required before merging.**
+Offline tests and T-SQL compilation do not establish a successful server deployment.
+The working SQLite edition on `main` is preserved while this candidate is reviewed.
+See [setup and migration](docs/SQL_SERVER.md) and [validation scope](docs/SQL_SERVER_VALIDATION.md).
 
-StockWise validates supplied synthetic retail data, evaluates sales forecasts chronologically, produces initial inventory recommendations and displays saved results. Seven Sky & Cloud workspace destinations cover overview, inventory, forecasting, purchase planning, reports/data quality, branches and account/settings.
+## Existing Windows checkout
 
-**Registration and sign-in are required.** An anonymous request to the local root redirects to `/login`. Choose **Create an account**, enter a name, email and a unique 15–128 character password/passphrase, then sign in separately. There is no guest workspace or default account. The server protects data endpoints and CSV export, not just browser navigation.
-
-Accounts persist in `database/users.db`, separately from the retail database. All accounts on one installation share the supplied project dataset. GitHub does not synchronize application accounts. No email verification, password recovery, MFA, role-based access or public hosting is implemented. See [authentication](docs/AUTHENTICATION.md).
-
-## Update your existing installation
-
-Stop the running server with Ctrl+C. From the StockWise directory:
+Stop the running server with Ctrl+C. Review `git status` and preserve local edits.
+After selecting the migration branch:
 
 ```powershell
-git pull --ff-only
+.\.venv\Scripts\python.exe -m pip install -r requirements_sqlserver.txt
+.\.venv\Scripts\python.exe configure_sqlserver.py
+```
+
+Enter the **exact Server name used in SSMS**. No password is requested or saved by
+this command. Windows authentication is the default. The non-secret per-machine
+configuration is ignored by Git. Microsoft ODBC Driver 18 is a separate Windows
+installation; installing the Python package `pyodbc` does not install that driver.
+
+In SSMS, create a dedicated empty database using `database/create_sqlserver_database.sql`.
+Do not manually create the source tables. Then:
+
+```powershell
+.\.venv\Scripts\python.exe load_sqlserver.py
 .\.venv\Scripts\python.exe run_dashboard.py
 ```
 
-Open `http://127.0.0.1:8765`. Do not open `web/index.html` directly. Keep the terminal running while using the site. Preserve local edits if Git refuses the update; do not reset or delete your work.
-
-This submission synchronization requires no new packages, data extraction or model training. Existing accounts and retail data remain local and unchanged.
-
-## New checkout and existing results
+Open `http://127.0.0.1:8765`, not `web/index.html`. Keep the terminal running.
+The login screen protects the workspace. Create an account in the configured
+SQL database, or migrate existing accounts **before** creating new accounts:
 
 ```powershell
-git clone https://github.com/SalmaMahameed/StockWise.git
-cd StockWise
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements_demo.txt
-.\.venv\Scripts\python.exe prepare_demo.py --start
+.\.venv\Scripts\python.exe load_sqlserver.py --migrate-users
 ```
 
-Before the last command, download the separately shared original `StockWise_Semester_A_Full_Package.zip` to Downloads. Leave it as a ZIP. The installer verifies it and copies only `data/raw/`, `outputs/`, `reports/` and `database/stockwise.db`. It never replaces current code, account records or submission documents. Different existing destination files cause a safe stop; identical files are retained. See [demo setup](docs/DEMO_SETUP.md).
+This opt-in step preserves existing password hashes from local `database/users.db`,
+requires empty SQL account/session tables, and never copies active sessions.
+Original SQLite files are left unchanged. Existing data tables are verified, not overwritten.
 
-The old ZIP supplies data and saved results, **not the latest source code**. Do not copy its old `web/` or source files over this checkout. For macOS/Linux use `.venv/bin/python`. Python compatibility on each team computer must be checked; the original forecasting experiment used Python 3.13.5/Linux.
+Certificate errors, SQL-login alternatives, permissions, and the exact first-time
+setup sequence are documented in [SQL_SERVER.md](docs/SQL_SERVER.md). Encryption is
+on and certificate validation is on by default; do not disable them casually.
 
-## Evidence, validation and hand-in
+## New team checkout
+
+Accept the GitHub collaborator invitation, clone the project, create `.venv`, and
+install `requirements_sqlserver.txt`. Obtain the original shared data ZIP separately.
+Run `python prepare_demo.py` **without `--start`** to install saved data/results first,
+then configure/import SQL Server as above. The old ZIP is a data source, not current code.
+Do not overwrite this checkout's `web/` or `src/` with old archived code.
+
+## Data boundaries
+
+- `dbo.suppliers`, `stores`, `products`, `calendar`, `promotions`, `sales`, `inventory`,
+  `orders`, `order_lines`, `movements`, `holdout`: original supplied source tables.
+- `dbo.app_users`, `dbo.app_sessions`: website account records and hashed sessions.
+- `outputs/`, `reports/`: unchanged saved forecasts, recommendations and experiment results.
+- SQL Server is read for sales history and the product catalog; login/session operations
+  use SQL Server. The old retail/account `.db` files are not used in this mode.
+
+The supplied data are synthetic; source names remain unchanged. Existing model scores
+refer to the earlier experiments, not a new training run. No purchase orders are sent.
+All accounts using one configured database share its workspace. GitHub invitations,
+SQL Server login permissions, and website accounts are three different things.
+
+## Verification and safe rollback
 
 ```powershell
-.\.venv\Scripts\python.exe tools/submission_audit.py
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p 'test_submission*.py' -v
-.\.venv\Scripts\python.exe tools/build_submission.py
+.\.venv\Scripts\python.exe load_sqlserver.py --check-only
+.\.venv\Scripts\python.exe -m pytest tests/test_sqlserver_migration.py -q
 ```
 
-The audit verifies saved source hashes, chronological coverage, all forecasting metric cuts, holdout keys and values, purchasing safeguards and SQLite integrity. It does not train models or access accounts. The archive tool packages the committed source and records its commit; it refuses dirty tracked files and tracked private/generated artifacts. It does not collect local users, datasets or academic documents. See [validation evidence](docs/VALIDATION.md) and [team acceptance](docs/ACCEPTANCE_TEST.md).
+Install `pytest` separately or use the full `requirements.txt` for tests.
+Real-server tests are opt-in and require a separate `_Test` database; see the validation guide.
+Do not interpret old SQLite test results as evidence about the new backend.
 
-| Submission resource | Location |
-|---|---|
-| Current requirements and use cases | [Traceability](docs/REQUIREMENTS_TRACEABILITY.md) |
-| Overall, store, category and difficult-product results | [Segment results](docs/RESULTS_BY_SEGMENT.md) |
-| Method, assumptions and limitations | [Implementation](docs/IMPLEMENTATION.md) |
-| Editable UI and account flow | [Figma](https://www.figma.com/design/9ziUOEYLdXyLJgZ0bIth3M) · [UI mapping](docs/UI_SKY_CLOUD.md) |
-| Hebrew summary presentation, 31 slides | [Canva submission edition](https://www.canva.com/design/DAHepKwSV7E/edit) |
-| Hebrew report, chapters 2–6 | `StockWise_Semester_A_Submission_HE.docx`, shared separately |
-
-The Word report and PowerPoint are kept outside Git because academic documents may contain personal identifiers. The previous Canva progress deck is preserved; use the linked submission edition for the synchronized content.
-
-## Rerun experiments only when needed
-
-Use the original supervisor-supplied files, directly inside `data/raw/`, with unchanged filenames and values. Training ends on 2026-08-31; the closed holdout is 2026-09-01 through 2026-10-31, with 14,640 keys and no truth labels.
+To use the preserved old local files deliberately while troubleshooting:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe run_pipeline.py
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe run_dashboard.py --legacy-sqlite
 ```
 
-The pipeline replaces generated outputs at the same paths. Back up results before rerunning. Existing retail SQLite data are preserved unless `--rebuild-db` is supplied, which first backs up the retail database. The separate account database is not a pipeline output. Full project tests need source data, saved outputs and full dependencies; a clean clone alone is insufficient.
+There is **no automatic fallback** on a failed SQL Server connection. New SQL accounts
+are not copied back to SQLite. Both account stores remain independent during migration.
+Do not delete `.db` files, reset Git, or drop tables to get past an error.
 
-SQL Server schema/loader files remain an optional, unverified alternative. Use a dedicated empty database and `STOCKWISE_DATABASE_URL`; never hardcode or commit credentials. The executed local prototype uses SQLite.
+## Experiments and submission
 
-## Boundaries and collaboration
+`run_pipeline.py` now imports/verifies SQL Server before running the unchanged modeling
+functions. Running it deliberately replaces generated outputs; back them up first.
+`--rebuild-db` is rejected for SQL Server. `--legacy-sqlite` is for historical reproduction only.
 
-The supplied retail data are synthetic. Sales are an imperfect demand proxy. Future promotion availability and inventory cost assumptions need supervisor confirmation. Inconsistent in-transit inventory blocks recommendations. Closed-holdout accuracy is unknown. Simulation outcomes are not proven commercial savings, and CSV export does not submit supplier orders.
+Earlier [submission material](SUBMISSION.md), diagrams and guides document the prior
+SQLite experiment. They must not be relabelled as a completed SQL Server deployment
+until the team's real-server acceptance test passes. Original results and documents
+are not modified by this migration. Source data, accounts, credentials, `.db` files,
+backups and personal submission identifiers must remain outside Git.
 
-Keep the server on `127.0.0.1`; do not expose this development HTTP server publicly. Do not upload `users.db`, passwords, source datasets or submission IDs. `.gitignore` does not protect manual GitHub browser uploads. Source names and `_he` fields are retained for compatibility; older output explanations may be Hebrew.
-
-Use branches and pull requests: [CONTRIBUTING](CONTRIBUTING.md), [team setup](docs/GITHUB_SETUP.md). Application registration and GitHub invitations are separate. Record actual contributions and run the acceptance scenario on team machines before hand-in. No approvals, Windows results or personal contributions are generated on the team's behalf.
-
-AI assistance was used. Team members must review, understand and be able to explain the code and evidence. No open-source license is selected; do not assume permission to redistribute the supplied dataset.
+Use feature branches and review requests. This is a loopback-only academic development
+server, not a public production service. No email verification, password recovery,
+role-based authorization, public hosting or supplier integration is added here.

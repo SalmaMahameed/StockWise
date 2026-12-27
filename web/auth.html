@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Sign in or create a local StockWise project account.">
+<meta name="description" content="Sign in or create a StockWise project account.">
 <title>Sign in · StockWise</title>
 <link rel="icon" href="/assets/cloud.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/auth.css">
@@ -20,17 +20,17 @@
 <div class="intro-features">
 <article><span class="feature-number">01</span><div><h2>Your project data</h2><p>The original supplied dataset and saved results. No substitute sample records.</p></div></article>
 <article><span class="feature-number">02</span><div><h2>Registered access</h2><p>An account is required before any workspace data can be loaded.</p></div></article>
-<article><span class="feature-number">03</span><div><h2>One shared workspace</h2><p>Accounts on this installation use the same project dataset.</p></div></article>
+<article><span class="feature-number">03</span><div><h2>One shared workspace</h2><p>Accounts using this database access the same project dataset.</p></div></article>
 </div>
 </div>
-<p class="intro-footer">Sky &amp; Cloud · Academic project · Local installation</p>
+<p class="intro-footer">Sky &amp; Cloud · Academic project · Local web server</p>
 </section>
 <section class="access-panel" aria-labelledby="form-title">
 <div class="access-card">
 <div class="access-brand small-brand"><img src="/assets/cloud.svg" width="32" height="32" alt=""><span>StockWise</span></div>
 <p class="access-kicker" id="form-kicker">WELCOME BACK</p>
 <h2 id="form-title">Sign in to StockWise</h2>
-<p class="form-subtitle" id="form-subtitle">Use the account you created on this installation.</p>
+<p class="form-subtitle" id="form-subtitle">Use your website account, not your SQL Server login.</p>
 <div id="form-message" class="form-message" role="status" aria-live="polite" tabindex="-1" hidden></div>
 <form id="access-form" method="post" action="/api/auth/login">
 <div class="field" id="name-field" hidden><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" minlength="2" maxlength="80" disabled></div>
@@ -40,8 +40,8 @@
 <button id="submit-access" class="access-primary" type="submit" disabled>Preparing sign in…</button>
 </form>
 <p class="switch-mode"><span id="switch-label">New to StockWise?</span> <a id="switch-link" href="/register">Create an account</a></p>
-<div class="access-note"><strong>Local account access</strong><p>Accounts are saved on this computer. Email is used as your sign-in identifier; no verification or password-recovery email is sent.</p></div>
-<p class="privacy-note">Choose a unique project password. Do not reuse your GitHub or email password.</p>
+<div class="access-note"><strong>Project account access</strong><p>Accounts are saved in the configured project database. Email is your sign-in identifier; no verification or password-recovery email is sent.</p></div>
+<p class="privacy-note">Choose a unique project password. Do not reuse your GitHub, SQL Server or email password.</p>
 <noscript><p class="form-message">JavaScript is required to submit this form. The workspace remains protected without it.</p></noscript>
 </div>
 </section>

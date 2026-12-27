@@ -41,3 +41,6 @@ reports/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Per-machine SQL Server connection settings (never store passwords here)
+config/sqlserver.local.json
