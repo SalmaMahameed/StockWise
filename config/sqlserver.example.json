@@ -1,0 +1,6 @@
+{
+  "server": ".\\SQLEXPRESS",
+  "database": "StockWise",
+  "driver": "ODBC Driver 18 for SQL Server",
+  "trust_server_certificate": false
+}

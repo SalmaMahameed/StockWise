@@ -1,6 +1,7 @@
-"""Serve StockWise locally with registration, login and server-side data protection.
+"""Local authenticated StockWise server. SQL Server is the default command-line backend.
 
-The HTTP server binds only to loopback. It is not an Internet deployment server.
+--legacy-sqlite explicitly selects the previous backend for rollback only.
+The server is loopback-only, not an Internet deployment server.
 """
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from http.cookies import SimpleCookie, CookieError
@@ -22,6 +23,7 @@ STATIC = {
     '/': ('web/index.html', 'text/html; charset=utf-8'),
     '/styles.css': ('web/styles.css', 'text/css; charset=utf-8'),
     '/app.js': ('web/app.js', 'text/javascript; charset=utf-8'),
+    '/storage-settings.js': ('web/storage-settings.js', 'text/javascript; charset=utf-8'),
     '/assets/cloud.svg': ('web/assets/cloud.svg', 'image/svg+xml'),
     '/assets/menu-marker.svg': ('web/assets/menu-marker.svg', 'image/svg+xml'),
     '/auth.css': ('web/auth.css', 'text/css; charset=utf-8'),
@@ -36,9 +38,16 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' 
        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 
 
-def create_server(port=8765, root=ROOT, *, auth_path=None):
+def create_server(port=8765, root=ROOT, *, auth_path=None, sql_engine=None):
+    """Inject SQL Server in runtime. No-engine mode preserves isolated legacy tests."""
     root = Path(root)
-    auth = AuthStore(Path(auth_path) if auth_path is not None else root / 'database' / 'users.db')
+    if sql_engine is not None:
+        if auth_path is not None or sql_engine.dialect.name != 'mssql':
+            raise ValueError('SQL runtime requires a SQL Server engine and no legacy account path.')
+        from stockwise.auth_sqlserver import SQLServerAuthStore
+        auth = SQLServerAuthStore(sql_engine)
+    else:
+        auth = AuthStore(Path(auth_path) if auth_path is not None else root / 'database/users.db')
     limiter = RateLimiter()
     data = None
     lock = threading.Lock()
@@ -47,7 +56,7 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
         nonlocal data
         with lock:
             if data is None:
-                data = DashboardData(root)
+                data = DashboardData(root, engine=sql_engine)
             return data
 
     class Handler(BaseHTTPRequestHandler):
@@ -59,8 +68,7 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             self.connection.settimeout(15)
 
         def log_message(self, format, *args):
-            # Never log credentials, cookies or request bodies.
-            pass
+            pass  # Do not log request bodies, cookies, credentials or SQL exceptions.
 
         def send(self, status, payload=b'', content_type='application/json; charset=utf-8', extra=None):
             if isinstance(payload, (dict, list)):
@@ -83,16 +91,14 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
 
         def host_ok(self):
             hosts = self.headers.get_all('Host') or []
-            port = self.server.server_port
-            return len(hosts) == 1 and hosts[0] in {f'127.0.0.1:{port}', f'localhost:{port}'}
+            return len(hosts) == 1 and hosts[0] in {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'}
 
         def cookie_name(self, kind):
             return f'stockwise_{kind}_{self.server.server_port}'
 
         def cookie_value(self, kind):
             try:
-                cookies = SimpleCookie(self.headers.get('Cookie', ''))
-                value = cookies.get(self.cookie_name(kind))
+                value = SimpleCookie(self.headers.get('Cookie', '')).get(self.cookie_name(kind))
                 return value.value if value else ''
             except CookieError:
                 return ''
@@ -101,11 +107,8 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             cookie = SimpleCookie()
             cookie[self.cookie_name(kind)] = value
             item = cookie[self.cookie_name(kind)]
-            item['path'] = '/'
-            item['httponly'] = True
-            item['samesite'] = 'Strict'
-            # Secure is intentionally not set on this HTTP-only loopback server.
-            # An Internet deployment requires HTTPS + Secure cookies and a hardened server.
+            item['path'], item['httponly'], item['samesite'] = '/', True, 'Strict'
+            # Loopback HTTP only. Public hosting requires HTTPS and Secure cookies.
             if delete:
                 item['max-age'] = 0
             elif kind == 'csrf':
@@ -119,6 +122,14 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             return self.send(401, {'error': 'Sign in to access StockWise.', 'code': 'authentication_required'})
 
         def do_GET(self):
+            try:
+                self.handle_get()
+            except Exception:
+                # A database outage must fail closed, not expose a traceback or bypass login.
+                self.send(503, {'error': 'Account or project storage is unavailable. Check the configured database.',
+                                'code': 'storage_unavailable'})
+
+        def handle_get(self):
             if not self.host_ok() or self.headers.get('Sec-Fetch-Site') == 'cross-site':
                 return self.send(403, {'error': 'Open StockWise at its local server address.'})
             url = urlparse(self.path)
@@ -129,7 +140,7 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             if path == '/api/auth/session':
                 user = self.user(touch=False)
                 return self.send(200, {'user': user}) if user else self.unauthorized()
-            if path in {'/', '/app.js'} | DATA_PATHS:
+            if path in {'/', '/app.js', '/storage-settings.js'} | DATA_PATHS:
                 if not self.user():
                     if path == '/':
                         return self.send(303, extra=[('Location', '/login')])
@@ -146,9 +157,9 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
                 return self.send(404, {'error': 'The requested page does not exist'})
             try:
                 service = get_data()
-            except (FileNotFoundError, OSError, ValueError, KeyError):
+            except Exception:
                 return self.send(503, {'code': 'data_unavailable', 'error':
-                    'Local project data are unavailable or invalid. Run prepare_demo.py, then retry. '
+                    'Project data are unavailable. Check the configured database, saved outputs and setup guide. '
                     'No invented values are substituted and no models are retrained.'})
             query = parse_qs(url.query)
             store, product = query.get('store', [''])[0], query.get('product', [''])[0]
@@ -168,7 +179,6 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
                 writer = csv.DictWriter(buffer, fieldnames=fields, extrasaction='ignore')
                 writer.writeheader()
                 for row in rows:
-                    # Do not turn user/source text into spreadsheet formulas on CSV export.
                     safe = {key: ("'" + value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@'))
                                   else value) for key, value in row.items()}
                     writer.writerow(safe)
@@ -176,9 +186,15 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             except ValueError as error:
                 return self.send(400, {'error': str(error)})
             except Exception:
-                return self.send(500, {'error': 'Unable to read local results. Check the output files and database.'})
+                return self.send(500, {'error': 'Unable to read project results. Check the configured database and output files.'})
 
         def do_POST(self):
+            try:
+                self.handle_post()
+            except Exception:
+                self.send(503, {'error': 'Account storage is unavailable. Contact the local project owner.'})
+
+        def handle_post(self):
             path = urlparse(self.path).path
             if not self.host_ok() or self.headers.get('Origin') != f"http://{self.headers.get('Host')}" \
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site':
@@ -194,8 +210,7 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
                 length = int(lengths[0]) if len(lengths) == 1 else -1
                 if not 0 < length <= 8192:
                     return self.send(413, {'error': 'Invalid request size.'})
-                raw = self.rfile.read(length)
-                body = json.loads(raw.decode('utf-8'))
+                body = json.loads(self.rfile.read(length).decode('utf-8'))
                 if not isinstance(body, dict):
                     raise ValueError()
             except (ValueError, UnicodeDecodeError, TimeoutError):
@@ -215,7 +230,6 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
             try:
                 if path.endswith('/register'):
                     auth.register(body.get('name'), email, body.get('password'), body.get('confirm_password'))
-                    # A newly created account must still sign in. Email ownership is NOT verified.
                     return self.send(201, {'ok': True, 'message': 'Account created. Sign in to continue.'})
                 result = auth.login(email, body.get('password'))
                 if result is None:
@@ -233,19 +247,33 @@ def create_server(port=8765, root=ROOT, *, auth_path=None):
     return server
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Local StockWise inventory dashboard with account access')
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
-    arguments = parser.parse_args()
-    server = None
+    parser.add_argument('--legacy-sqlite', action='store_true', help='Explicit rollback/test mode; not SQL Server')
+    args = parser.parse_args()
+    server, engine = None, None
     try:
-        server = create_server(arguments.port)
+        if not args.legacy_sqlite:
+            from stockwise.sqlserver import make_engine, verify_connection
+            engine = make_engine(ROOT)
+            verify_connection(engine)
+        server = create_server(args.port, sql_engine=engine)
+        print('Database backend: ' + ('SQLite (explicit legacy mode)' if engine is None else 'SQL Server'), flush=True)
         print(f'Dashboard available at http://127.0.0.1:{server.server_port} ; sign in required ; stop with Ctrl+C', flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         print('Dashboard stopped')
-    except OSError as error:
-        raise SystemExit(f'Startup error: {error}. Check the port and local database folder permissions.')
+    except Exception as exc:
+        raise SystemExit('Startup failed (' + type(exc).__name__ + '). Check docs/SQL_SERVER.md, '
+                         'install requirements_sqlserver.txt, configure the server and run load_sqlserver.py. '
+                         'No SQLite fallback was attempted. Do not share credentials.') from None
     finally:
         if server is not None:
             server.server_close()
+        if engine is not None:
+            engine.dispose()
+
+
+if __name__ == '__main__':
+    main()
